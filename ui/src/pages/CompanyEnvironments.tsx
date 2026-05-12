@@ -402,7 +402,7 @@ export function CompanyEnvironments() {
 
   if (!environmentsEnabled) {
     return (
-      <div className="max-w-3xl space-y-4">
+      <div className="space-y-4">
         <div className="flex items-center gap-2">
           <Settings className="h-5 w-5 text-muted-foreground" />
           <h1 className="text-lg font-semibold">Company Environments</h1>
@@ -415,7 +415,7 @@ export function CompanyEnvironments() {
   }
 
   return (
-    <div className="max-w-5xl space-y-6" data-testid="company-settings-environments-section">
+    <div className="space-y-6" data-testid="company-settings-environments-section">
       <div className="space-y-2">
         <div className="flex items-center gap-2">
           <Settings className="h-5 w-5 text-muted-foreground" />

@@ -172,6 +172,24 @@ export function Issues() {
     },
   });
 
+  const archivableCompletedIssueIds = useMemo(
+    () =>
+      issues
+        .filter((issue) => (issue.status === "done" || issue.status === "cancelled") && !issue.hiddenAt)
+        .map((issue) => issue.id),
+    [issues],
+  );
+
+  const archiveCompletedMutation = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const archivedAt = new Date().toISOString();
+      await Promise.all(ids.map((id) => issuesApi.update(id, { hiddenAt: archivedAt })));
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.issues.list(selectedCompanyId!) });
+    },
+  });
+
   if (!selectedCompanyId) {
     return <EmptyState icon={CircleDot} message="Select a company to view issues." />;
   }
@@ -195,6 +213,9 @@ export function Issues() {
       hasMoreIssues={hasMoreServerIssues}
       onLoadMoreIssues={loadMoreServerIssues}
       onUpdateIssue={(id, data) => updateIssue.mutate({ id, data })}
+      archivableCompletedCount={archivableCompletedIssueIds.length}
+      isArchivingCompleted={archiveCompletedMutation.isPending}
+      onArchiveCompleted={() => archiveCompletedMutation.mutate(archivableCompletedIssueIds)}
       searchFilters={participantAgentId || workspaceIdFilter ? { participantAgentId, workspaceId: workspaceIdFilter } : undefined}
     />
   );

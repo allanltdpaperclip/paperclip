@@ -1153,7 +1153,7 @@ export function AgentDetail() {
       )}
 
       {activeView === "budget" && resolvedCompanyId ? (
-        <div className="max-w-3xl">
+        <div>
           <BudgetPolicyCard
             summary={agentBudgetSummary}
             isSaving={budgetMutation.isPending}
@@ -1461,7 +1461,7 @@ function AgentConfigurePage({
   });
 
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="space-y-6">
       <ConfigurationTab
         agent={agent}
         onDirtyChange={onDirtyChange}
@@ -2009,7 +2009,7 @@ function PromptsTab({
 
   if (!isLocal) {
     return (
-      <div className="max-w-3xl">
+      <div>
         <p className="text-sm text-muted-foreground">
           Instructions bundles are only available for local adapters.
         </p>
@@ -2422,7 +2422,7 @@ function PromptsTab({
 
 function PromptsTabSkeleton() {
   return (
-    <div className="max-w-5xl space-y-4">
+    <div className="space-y-4">
       <div className="rounded-lg border border-border p-4 space-y-4">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-2">
@@ -2677,7 +2677,7 @@ export function AgentSkillsTab({
       : null;
 
   return (
-    <div className="max-w-4xl space-y-5">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           to="/skills"

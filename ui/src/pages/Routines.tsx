@@ -14,6 +14,7 @@ import { useToastActions } from "../context/ToastContext";
 import { buildMarkdownMentionOptions } from "../lib/company-members";
 import { queryKeys } from "../lib/queryKeys";
 import { groupBy } from "../lib/groupBy";
+import { cn } from "../lib/utils";
 import { createIssueDetailLocationState } from "../lib/issueDetailBreadcrumb";
 import { collectLiveIssueIds } from "../lib/liveIssueIds";
 import { getRecentAssigneeIds, sortAgentsByRecency, trackRecentAssignee } from "../lib/recent-assignees";
@@ -91,6 +92,7 @@ type RoutineViewState = {
   sortDir: RoutineSortDir;
   groupBy: RoutineGroupBy;
   collapsedGroups: string[];
+  hideArchived: boolean;
 };
 
 type RoutineGroup = {
@@ -104,6 +106,7 @@ const defaultRoutineViewState: RoutineViewState = {
   sortDir: "desc",
   groupBy: "none",
   collapsedGroups: [],
+  hideArchived: true,
 };
 
 function getRoutineViewState(key: string): RoutineViewState {
@@ -227,20 +230,24 @@ function RoutineListRow({
   agentById,
   runningRoutineId,
   statusMutationRoutineId,
+  deletingRoutineId,
   href,
   onRunNow,
   onToggleEnabled,
   onToggleArchived,
+  onDelete,
 }: {
   routine: RoutineListItem;
   projectById: Map<string, { name: string; color?: string | null }>;
   agentById: Map<string, { name: string; icon?: string | null }>;
   runningRoutineId: string | null;
   statusMutationRoutineId: string | null;
+  deletingRoutineId: string | null;
   href: string;
   onRunNow: (routine: RoutineListItem) => void;
   onToggleEnabled: (routine: RoutineListItem, enabled: boolean) => void;
   onToggleArchived: (routine: RoutineListItem) => void;
+  onDelete: (routine: RoutineListItem) => void;
 }) {
   const enabled = routine.status === "active";
   const isArchived = routine.status === "archived";
@@ -325,6 +332,14 @@ function RoutineListRow({
             >
               {routine.status === "archived" ? "Restore" : "Archive"}
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => onDelete(routine)}
+              disabled={deletingRoutineId === routine.id}
+              className="text-destructive focus:text-destructive"
+            >
+              {deletingRoutineId === routine.id ? "Deleting..." : "Delete"}
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -345,6 +360,7 @@ export function Routines() {
   const projectSelectorRef = useRef<HTMLButtonElement | null>(null);
   const [runningRoutineId, setRunningRoutineId] = useState<string | null>(null);
   const [statusMutationRoutineId, setStatusMutationRoutineId] = useState<string | null>(null);
+  const [deletingRoutineId, setDeletingRoutineId] = useState<string | null>(null);
   const [runDialogRoutine, setRunDialogRoutine] = useState<RoutineListItem | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -483,6 +499,26 @@ export function Routines() {
     },
   });
 
+  const deleteRoutine = useMutation({
+    mutationFn: (id: string) => routinesApi.remove(id),
+    onMutate: (id) => {
+      setDeletingRoutineId(id);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.routines.list(selectedCompanyId!) });
+    },
+    onSettled: () => {
+      setDeletingRoutineId(null);
+    },
+    onError: (mutationError) => {
+      pushToast({
+        title: "Failed to delete routine",
+        body: mutationError instanceof Error ? mutationError.message : "Paperclip could not delete the routine.",
+        tone: "error",
+      });
+    },
+  });
+
   const runRoutine = useMutation({
     mutationFn: ({ id, data }: { id: string; data?: RoutineRunDialogSubmitData }) => routinesApi.run(id, {
       ...(data?.variables && Object.keys(data.variables).length > 0 ? { variables: data.variables } : {}),
@@ -550,9 +586,16 @@ export function Routines() {
     [projects],
   );
   const liveIssueIds = useMemo(() => collectLiveIssueIds(liveRuns), [liveRuns]);
+  const visibleRoutines = useMemo(
+    () =>
+      routineViewState.hideArchived
+        ? (routines ?? []).filter((routine) => routine.status !== "archived")
+        : (routines ?? []),
+    [routines, routineViewState.hideArchived],
+  );
   const sortedRoutines = useMemo(
-    () => sortRoutines(routines ?? [], routineViewState.sortField, routineViewState.sortDir),
-    [routineViewState.sortDir, routineViewState.sortField, routines],
+    () => sortRoutines(visibleRoutines, routineViewState.sortField, routineViewState.sortDir),
+    [routineViewState.sortDir, routineViewState.sortField, visibleRoutines],
   );
   const routineGroups = useMemo(
     () => buildRoutineGroups(sortedRoutines, routineViewState.groupBy, projectById, agentById),
@@ -611,6 +654,15 @@ export function Routines() {
     });
   }
 
+  function handleDeleteRoutine(routine: RoutineListItem) {
+    if (deletingRoutineId === routine.id) return;
+    const confirmed = window.confirm(
+      `Permanently delete "${routine.title}"? This removes the routine, all triggers, and all run history. This cannot be undone.`,
+    );
+    if (!confirmed) return;
+    deleteRoutine.mutate(routine.id);
+  }
+
   if (!selectedCompanyId) {
     return <EmptyState icon={Repeat} message="Select a company to view routines." />;
   }
@@ -649,9 +701,22 @@ export function Routines() {
         <TabsContent value="routines" className="space-y-4">
           <div className="flex items-center justify-between gap-3">
             <p className="text-sm text-muted-foreground">
-              {(routines ?? []).length} routine{(routines ?? []).length === 1 ? "" : "s"}
+              {visibleRoutines.length} routine{visibleRoutines.length === 1 ? "" : "s"}
+              {routineViewState.hideArchived && (routines ?? []).length > visibleRoutines.length ? (
+                <span className="ml-1 text-muted-foreground/60">
+                  ({(routines ?? []).length - visibleRoutines.length} archived hidden)
+                </span>
+              ) : null}
             </p>
             <div className="flex items-center gap-1">
+              <label className="flex items-center gap-2 px-2 text-xs text-muted-foreground select-none">
+                <ToggleSwitch
+                  checked={routineViewState.hideArchived}
+                  onCheckedChange={(next) => updateRoutineView({ hideArchived: next })}
+                  aria-label="Hide archived routines"
+                />
+                <span className="hidden sm:inline">Hide archived</span>
+              </label>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button variant="ghost" size="sm" className="text-xs" title="Sort">
@@ -1049,10 +1114,12 @@ export function Routines() {
                         agentById={agentById}
                         runningRoutineId={runningRoutineId}
                         statusMutationRoutineId={statusMutationRoutineId}
+                        deletingRoutineId={deletingRoutineId}
                         href={`/routines/${routine.id}`}
                         onRunNow={handleRunNow}
                         onToggleEnabled={handleToggleEnabled}
                         onToggleArchived={handleToggleArchived}
+                        onDelete={handleDeleteRoutine}
                       />
                     ))}
                   </CollapsibleContent>

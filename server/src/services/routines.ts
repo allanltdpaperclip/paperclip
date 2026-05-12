@@ -1298,6 +1298,16 @@ export function routineService(
       return updated ?? null;
     },
 
+    remove: async (id: string): Promise<boolean> => {
+      const existing = await getRoutineById(id);
+      if (!existing) return false;
+      // routineTriggers and routineRuns reference routines.id ON DELETE CASCADE,
+      // so a single delete cascades to children automatically. Issues spawned
+      // by routine runs reference routine_run ids only and persist independently.
+      await db.delete(routines).where(eq(routines.id, id));
+      return true;
+    },
+
     createTrigger: async (
       routineId: string,
       input: CreateRoutineTrigger,

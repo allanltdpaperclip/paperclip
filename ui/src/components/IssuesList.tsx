@@ -60,7 +60,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
-import { CircleDot, Plus, ArrowUpDown, Layers, Check, ChevronRight, List, ListTree, Columns3, User, Search, CircleSlash2 } from "lucide-react";
+import { Archive, CircleDot, Plus, ArrowUpDown, Layers, Check, ChevronRight, List, ListTree, Columns3, User, Search, CircleSlash2 } from "lucide-react";
 import { KanbanBoard } from "./KanbanBoard";
 import { buildIssueTree, countDescendants } from "../lib/issue-tree";
 import { buildSubIssueDefaultsForViewer } from "../lib/subIssueDefaults";
@@ -371,6 +371,10 @@ interface IssuesListProps {
   onLoadMoreIssues?: () => void;
   onSearchChange?: (search: string) => void;
   onUpdateIssue: (id: string, data: Record<string, unknown>) => void;
+  /** Number of issues currently in done/cancelled that can be archived. Pass 0 (or omit) to hide the action. */
+  archivableCompletedCount?: number;
+  isArchivingCompleted?: boolean;
+  onArchiveCompleted?: () => void;
 }
 
 function IssueSearchInput({
@@ -543,6 +547,9 @@ export function IssuesList({
   onLoadMoreIssues,
   onSearchChange,
   onUpdateIssue,
+  archivableCompletedCount = 0,
+  isArchivingCompleted = false,
+  onArchiveCompleted,
 }: IssuesListProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const { selectedCompanyId } = useCompany();
@@ -1233,6 +1240,30 @@ export function IssuesList({
             title="Choose which issue columns stay visible"
             iconOnly
           />
+
+          {onArchiveCompleted ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="h-8 w-8 shrink-0"
+              onClick={() => {
+                if (archivableCompletedCount === 0 || isArchivingCompleted) return;
+                const ok = window.confirm(
+                  `Archive ${archivableCompletedCount} ticket${archivableCompletedCount === 1 ? "" : "s"} from Done and Cancelled?`,
+                );
+                if (ok) onArchiveCompleted();
+              }}
+              title={
+                archivableCompletedCount === 0
+                  ? "No done or cancelled tickets to archive"
+                  : `Archive ${archivableCompletedCount} done/cancelled ticket${archivableCompletedCount === 1 ? "" : "s"}`
+              }
+              aria-label="Archive done and cancelled tickets"
+            >
+              <Archive className="h-3.5 w-3.5" />
+            </Button>
+          ) : null}
 
           <IssueFiltersPopover
             state={viewState}

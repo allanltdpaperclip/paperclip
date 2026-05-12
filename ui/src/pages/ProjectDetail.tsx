@@ -669,7 +669,7 @@ export function ProjectDetail() {
       ) : null}
 
       {activeTab === "configuration" && (
-        <div className="max-w-4xl">
+        <div>
           <ProjectProperties
             project={project}
             onUpdate={(data) => updateProject.mutate(data)}
@@ -682,7 +682,7 @@ export function ProjectDetail() {
       )}
 
       {activeTab === "budget" && resolvedCompanyId ? (
-        <div className="max-w-3xl">
+        <div>
           <BudgetPolicyCard
             summary={projectBudgetSummary}
             variant="plain"
