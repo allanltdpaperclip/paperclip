@@ -13,6 +13,13 @@ import { productivityReviewTriggerLabel } from "./ProductivityReviewBadge";
 
 type UnreadState = "hidden" | "visible" | "fading";
 
+export interface IssueRowProjectInfo {
+  id: string;
+  name: string;
+  color: string | null;
+  logoUrl: string | null;
+}
+
 interface IssueRowProps {
   issue: Issue;
   issueLinkState?: unknown;
@@ -23,6 +30,11 @@ interface IssueRowProps {
   mobileMeta?: ReactNode;
   desktopTrailing?: ReactNode;
   trailingMeta?: ReactNode;
+  /**
+   * Project the issue belongs to. When provided, an icon + name pill is rendered in the
+   * trailing (top-right) slot of the row on desktop, regardless of column-picker settings.
+   */
+  project?: IssueRowProjectInfo | null;
   titleSuffix?: ReactNode;
   titleClassName?: string;
   checklistStepNumber?: number | string | null;
@@ -46,6 +58,7 @@ export function IssueRow({
   mobileMeta,
   desktopTrailing,
   trailingMeta,
+  project,
   titleSuffix,
   titleClassName,
   checklistStepNumber = null,
@@ -140,8 +153,29 @@ export function IssueRow({
           ) : null}
         </span>
       </span>
-      {(desktopTrailing || trailingMeta) ? (
+      {(project || desktopTrailing || trailingMeta) ? (
         <span className="ml-auto hidden shrink-0 items-center gap-2 sm:order-3 sm:flex sm:gap-3">
+          {project ? (
+            <span
+              className="inline-flex max-w-[180px] shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
+              title={project.name}
+            >
+              {project.logoUrl ? (
+                <img
+                  src={project.logoUrl}
+                  alt=""
+                  className="h-3.5 w-3.5 shrink-0 rounded-sm object-cover"
+                />
+              ) : (
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: project.color ?? "#6366f1" }}
+                  aria-hidden
+                />
+              )}
+              <span className="truncate">{project.name}</span>
+            </span>
+          ) : null}
           {desktopTrailing}
           {trailingMeta ? (
             <span className="text-xs text-muted-foreground">{trailingMeta}</span>

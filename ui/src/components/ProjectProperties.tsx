@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "@/lib/router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Project } from "@paperclipai/shared";
 import { StatusBadge } from "./StatusBadge";
 import { cn, formatDate } from "../lib/utils";
+import { assetsApi } from "../api/assets";
 import { environmentsApi } from "../api/environments";
 import { goalsApi } from "../api/goals";
 import { instanceSettingsApi } from "../api/instanceSettings";
@@ -46,6 +47,7 @@ export type ProjectConfigFieldKey =
   | "description"
   | "status"
   | "goals"
+  | "logo"
   | "env"
   | "execution_workspace_enabled"
   | "execution_workspace_default_mode"
@@ -230,6 +232,9 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
   const [workspaceCwd, setWorkspaceCwd] = useState("");
   const [workspaceRepoUrl, setWorkspaceRepoUrl] = useState("");
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+  const [logoUploading, setLogoUploading] = useState(false);
+  const [logoUploadError, setLogoUploadError] = useState<string | null>(null);
 
   const commitField = (field: ProjectConfigFieldKey, data: Record<string, unknown>) => {
     if (onFieldUpdate) {
@@ -239,6 +244,26 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
     onUpdate?.(data);
   };
   const fieldState = (field: ProjectConfigFieldKey): ProjectFieldSaveState => getFieldSaveState?.(field) ?? "idle";
+
+  async function handleLogoFile(file: File) {
+    if (!selectedCompanyId) return;
+    setLogoUploadError(null);
+    setLogoUploading(true);
+    try {
+      const uploaded = await assetsApi.uploadImage(selectedCompanyId, file, "projects");
+      commitField("logo", { logoAssetId: uploaded.assetId });
+    } catch (err) {
+      setLogoUploadError(err instanceof Error ? err.message : "Failed to upload logo");
+    } finally {
+      setLogoUploading(false);
+      if (logoInputRef.current) logoInputRef.current.value = "";
+    }
+  }
+
+  function handleLogoClear() {
+    if (!project.logoAssetId && !project.logoUrl) return;
+    commitField("logo", { logoAssetId: null });
+  }
 
   const { data: allGoals } = useQuery({
     queryKey: queryKeys.goals.list(selectedCompanyId!),
@@ -516,6 +541,67 @@ export function ProjectProperties({ project, onUpdate, onFieldUpdate, getFieldSa
             />
           ) : (
             <span className="text-sm">{project.name}</span>
+          )}
+        </PropertyRow>
+        <PropertyRow label={<FieldLabel label="Logo" state={fieldState("logo")} />} alignStart>
+          <div className="flex items-center gap-3">
+            <div
+              className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted/40"
+              style={!project.logoUrl ? { backgroundColor: project.color ?? "#6366f1" } : undefined}
+            >
+              {project.logoUrl ? (
+                <img
+                  src={project.logoUrl}
+                  alt=""
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span className="text-xs font-semibold text-white/90">
+                  {project.name.slice(0, 2).toUpperCase()}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              {(onUpdate || onFieldUpdate) && (
+                <>
+                  <input
+                    ref={logoInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif"
+                    className="hidden"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (file) void handleLogoFile(file);
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    disabled={logoUploading}
+                    onClick={() => logoInputRef.current?.click()}
+                  >
+                    {logoUploading
+                      ? <><Loader2 className="mr-1 h-3 w-3 animate-spin" /> Uploading…</>
+                      : project.logoUrl ? "Replace" : "Upload"}
+                  </Button>
+                  {project.logoUrl && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={handleLogoClear}
+                      disabled={logoUploading}
+                    >
+                      Remove
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+          {logoUploadError && (
+            <p className="mt-1 text-xs text-destructive">{logoUploadError}</p>
           )}
         </PropertyRow>
         <PropertyRow

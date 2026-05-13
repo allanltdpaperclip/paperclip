@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   DollarSign,
   History,
+  MessagesSquare,
   Search,
   SquarePen,
   Network,
@@ -87,6 +88,11 @@ export function Sidebar() {
             badge={inboxBadge.inbox}
             badgeTone={inboxBadge.failedRuns > 0 ? "danger" : "default"}
             alert={inboxBadge.failedRuns > 0}
+          />
+          <SidebarNavItem
+            to="/dm"
+            label="Direct Messages"
+            icon={MessagesSquare}
           />
           <PluginSlotOutlet
             slotTypes={["sidebar"]}

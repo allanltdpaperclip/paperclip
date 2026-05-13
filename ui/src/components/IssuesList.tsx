@@ -60,7 +60,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
-import { Archive, CircleDot, Plus, ArrowUpDown, Layers, Check, ChevronRight, List, ListTree, Columns3, User, Search, CircleSlash2 } from "lucide-react";
+import { Archive, CircleDot, FastForward, Plus, ArrowUpDown, Layers, Check, ChevronRight, List, ListTree, Columns3, User, Search, CircleSlash2 } from "lucide-react";
 import { KanbanBoard } from "./KanbanBoard";
 import { buildIssueTree, countDescendants } from "../lib/issue-tree";
 import { buildSubIssueDefaultsForViewer } from "../lib/subIssueDefaults";
@@ -341,7 +341,7 @@ type CreatorOption = {
   searchText?: string;
 };
 
-type ProjectOption = Pick<Project, "id" | "name"> & Partial<Pick<Project, "color" | "workspaces" | "executionWorkspacePolicy" | "primaryWorkspace">>;
+type ProjectOption = Pick<Project, "id" | "name"> & Partial<Pick<Project, "color" | "logoUrl" | "workspaces" | "executionWorkspacePolicy" | "primaryWorkspace">>;
 type IssueListRequestFilters = NonNullable<Parameters<typeof issuesApi.list>[1]>;
 
 interface IssuesListProps {
@@ -375,6 +375,14 @@ interface IssuesListProps {
   archivableCompletedCount?: number;
   isArchivingCompleted?: boolean;
   onArchiveCompleted?: () => void;
+  /**
+   * Number of distinct agents that would be woken when "force heartbeat" is pressed
+   * (agents assigned to tickets in todo/in_progress/in_review/blocked within the
+   * current scope). Pass 0 (or omit) to hide the action.
+   */
+  forceHeartbeatAgentCount?: number;
+  isForcingHeartbeat?: boolean;
+  onForceHeartbeat?: () => void;
 }
 
 function IssueSearchInput({
@@ -550,6 +558,9 @@ export function IssuesList({
   archivableCompletedCount = 0,
   isArchivingCompleted = false,
   onArchiveCompleted,
+  forceHeartbeatAgentCount = 0,
+  isForcingHeartbeat = false,
+  onForceHeartbeat,
 }: IssuesListProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const { selectedCompanyId } = useCompany();
@@ -697,9 +708,13 @@ export function IssuesList({
   );
 
   const projectById = useMemo(() => {
-    const map = new Map<string, { name: string; color: string | null }>();
+    const map = new Map<string, { name: string; color: string | null; logoUrl: string | null }>();
     for (const project of projects ?? []) {
-      map.set(project.id, { name: project.name, color: project.color ?? null });
+      map.set(project.id, {
+        name: project.name,
+        color: project.color ?? null,
+        logoUrl: project.logoUrl ?? null,
+      });
     }
     return map;
   }, [projects]);
@@ -1265,6 +1280,27 @@ export function IssuesList({
             </Button>
           ) : null}
 
+          {onForceHeartbeat ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="h-8 w-8 shrink-0"
+              onClick={() => {
+                if (forceHeartbeatAgentCount === 0 || isForcingHeartbeat) return;
+                onForceHeartbeat();
+              }}
+              title={
+                forceHeartbeatAgentCount === 0
+                  ? "No agents with active tickets to wake"
+                  : `Force heartbeat on ${forceHeartbeatAgentCount} agent${forceHeartbeatAgentCount === 1 ? "" : "s"} working on active tickets`
+              }
+              aria-label="Force heartbeat on agents with active tickets"
+            >
+              <FastForward className={cn("h-3.5 w-3.5", isForcingHeartbeat && "animate-pulse")} />
+            </Button>
+          ) : null}
+
           <IssueFiltersPopover
             state={viewState}
             onChange={updateView}
@@ -1385,6 +1421,7 @@ export function IssuesList({
           issues={filtered}
           agents={agents}
           liveIssueIds={liveIssueIds}
+          projectsById={projectById}
           onUpdateIssue={onUpdateIssue}
         />
       ) : (
@@ -1531,6 +1568,12 @@ export function IssuesList({
                       <IssueRow
                         issue={issue}
                         issueLinkState={issueLinkState}
+                        project={issueProject && issue.projectId ? {
+                          id: issue.projectId,
+                          name: issueProject.name,
+                          color: issueProject.color,
+                          logoUrl: issueProject.logoUrl,
+                        } : null}
                         checklistStepNumber={checklistStepNumber}
                         checklistCurrentStep={checklistMeta?.currentStepIssueId === issue.id}
                         checklistDependencyChips={checklistDependencyChips}
@@ -1608,6 +1651,7 @@ export function IssuesList({
                               columns={visibleTrailingIssueColumns}
                               projectName={issueProject?.name ?? null}
                               projectColor={issueProject?.color ?? null}
+                              projectLogoUrl={issueProject?.logoUrl ?? null}
                               workspaceId={resolveIssueFilterWorkspaceId(issue, issueFilterWorkspaceContext)}
                               workspaceName={resolveIssueWorkspaceName(issue, {
                                 executionWorkspaceById,

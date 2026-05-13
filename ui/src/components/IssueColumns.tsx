@@ -20,7 +20,10 @@ import { timeAgo } from "../lib/timeAgo";
 import { Identity } from "./Identity";
 import { StatusIcon } from "./StatusIcon";
 
-export const issueTrailingColumns: InboxIssueColumn[] = ["assignee", "project", "workspace", "parent", "labels", "updated"];
+// Note: "project" is intentionally omitted — the project icon + name is always rendered
+// inline in the row's trailing slot via IssueRow's `project` prop, so it does not need
+// a separate toggleable column.
+export const issueTrailingColumns: InboxIssueColumn[] = ["assignee", "workspace", "parent", "labels", "updated"];
 
 const issueColumnLabels: Record<InboxIssueColumn, string> = {
   status: "Status",
@@ -200,6 +203,7 @@ export function InboxIssueTrailingColumns({
   columns,
   projectName,
   projectColor,
+  projectLogoUrl,
   workspaceId,
   workspaceName,
   assigneeName,
@@ -215,6 +219,7 @@ export function InboxIssueTrailingColumns({
   columns: InboxIssueColumn[];
   projectName: string | null;
   projectColor: string | null;
+  projectLogoUrl?: string | null;
   workspaceId?: string | null;
   workspaceName: string | null;
   assigneeName: string | null;
@@ -279,12 +284,20 @@ export function InboxIssueTrailingColumns({
               <span
                 key={column}
                 className="inline-flex min-w-0 items-center gap-2 text-xs font-medium"
-                style={{ color: pickTextColorForPillBg(accentColor, 0.12) }}
+                style={{ color: projectLogoUrl ? undefined : pickTextColorForPillBg(accentColor, 0.12) }}
               >
-                <span
-                  className="h-1.5 w-1.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: accentColor }}
-                />
+                {projectLogoUrl ? (
+                  <img
+                    src={projectLogoUrl}
+                    alt=""
+                    className="h-3 w-3 shrink-0 rounded-sm object-cover"
+                  />
+                ) : (
+                  <span
+                    className="h-1.5 w-1.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: accentColor }}
+                  />
+                )}
                 <span className="truncate">{projectName}</span>
               </span>
             );

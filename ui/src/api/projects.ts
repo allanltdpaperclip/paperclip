@@ -17,8 +17,16 @@ function projectPath(id: string, companyId?: string, suffix = "") {
   return withCompanyScope(`/projects/${encodeURIComponent(id)}${suffix}`, companyId);
 }
 
+export type ProjectActivityStatusValue = "blocked" | "active" | "idle" | "all_done";
+export interface ProjectActivityStatusRow {
+  projectId: string;
+  status: ProjectActivityStatusValue;
+}
+
 export const projectsApi = {
   list: (companyId: string) => api.get<Project[]>(`/companies/${companyId}/projects`),
+  activityStatus: (companyId: string) =>
+    api.get<ProjectActivityStatusRow[]>(`/companies/${companyId}/projects/activity-status`),
   get: (id: string, companyId?: string) => api.get<Project>(projectPath(id, companyId)),
   create: (companyId: string, data: Record<string, unknown>) =>
     api.post<Project>(`/companies/${companyId}/projects`, data),

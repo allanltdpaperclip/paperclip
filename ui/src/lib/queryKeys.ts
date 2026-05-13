@@ -85,6 +85,7 @@ export const queryKeys = {
   projects: {
     list: (companyId: string) => ["projects", companyId] as const,
     detail: (id: string) => ["projects", "detail", id] as const,
+    activityStatus: (companyId: string) => ["projects", companyId, "activity-status"] as const,
   },
   goals: {
     list: (companyId: string) => ["goals", companyId] as const,
@@ -131,6 +132,11 @@ export const queryKeys = {
     providers: (companyId: string) => ["secret-providers", companyId] as const,
   },
   dashboard: (companyId: string) => ["dashboard", companyId] as const,
+  directMessages: {
+    list: (companyId: string) => ["direct-messages", companyId] as const,
+    thread: (companyId: string, agentId: string) =>
+      ["direct-messages", companyId, "thread", agentId] as const,
+  },
   userProfile: (companyId: string, userSlug: string) =>
     ["user-profile", companyId, userSlug] as const,
   sidebarBadges: (companyId: string) => ["sidebar-badges", companyId] as const,

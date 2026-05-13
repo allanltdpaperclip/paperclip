@@ -38,6 +38,14 @@ export {
 } from "./productivity-review.js";
 export { classifyIssueGraphLiveness, type IssueLivenessFinding } from "./recovery/index.js";
 export { dashboardService } from "./dashboard.js";
+export {
+  directMessageService,
+  DIRECT_MESSAGE_ORIGIN_KIND,
+  type DirectMessageAttachment,
+  type DirectMessageRow,
+  type DirectMessageSummary,
+  type DirectMessageThread,
+} from "./direct-messages.js";
 export { sidebarBadgeService } from "./sidebar-badges.js";
 export { sidebarPreferenceService } from "./sidebar-preferences.js";
 export { inboxDismissalService } from "./inbox-dismissals.js";

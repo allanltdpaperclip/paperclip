@@ -32,6 +32,7 @@ import { ToggleSwitch } from "@/components/ui/toggle-switch";
 import { EmptyState } from "../components/EmptyState";
 import { PageSkeleton } from "../components/PageSkeleton";
 import { AgentIcon } from "../components/AgentIconPicker";
+import { ProjectAvatar } from "../components/ProjectAvatar";
 import { InlineEntitySelector, type InlineEntityOption } from "../components/InlineEntitySelector";
 import { MarkdownEditor, type MarkdownEditorRef, type MentionOption } from "../components/MarkdownEditor";
 import {
@@ -861,9 +862,10 @@ export function RoutineDetail() {
             renderTriggerValue={(option) =>
               option && currentProject ? (
                 <>
-                  <span
-                    className="h-3.5 w-3.5 shrink-0 rounded-sm"
-                    style={{ backgroundColor: currentProject.color ?? "#64748b" }}
+                  <ProjectAvatar
+                    logoUrl={currentProject.logoUrl}
+                    color={currentProject.color}
+                    size="sm"
                   />
                   <span className="truncate">{option.label}</span>
                 </>
@@ -876,9 +878,10 @@ export function RoutineDetail() {
               const project = projectById.get(option.id);
               return (
                 <>
-                  <span
-                    className="h-3.5 w-3.5 shrink-0 rounded-sm"
-                    style={{ backgroundColor: project?.color ?? "#64748b" }}
+                  <ProjectAvatar
+                    logoUrl={project?.logoUrl ?? null}
+                    color={project?.color ?? null}
+                    size="sm"
                   />
                   <span className="truncate">{option.label}</span>
                 </>

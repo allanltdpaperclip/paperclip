@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { NavLink, useLocation } from "@/lib/router";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Plus } from "lucide-react";
+import { AlertCircle, Ban, CheckCircle2, ChevronRight, Loader2, Plus } from "lucide-react";
 import {
   DndContext,
   MouseSensor,
@@ -16,7 +16,7 @@ import { useCompany } from "../context/CompanyContext";
 import { useDialogActions } from "../context/DialogContext";
 import { useSidebar } from "../context/SidebarContext";
 import { authApi } from "../api/auth";
-import { projectsApi } from "../api/projects";
+import { projectsApi, type ProjectActivityStatusValue } from "../api/projects";
 import { SIDEBAR_SCROLL_RESET_STATE } from "../lib/navigation-scroll";
 import { queryKeys } from "../lib/queryKeys";
 import { cn, projectRouteRef } from "../lib/utils";
@@ -27,10 +27,65 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { PluginSlotMount, usePluginSlots } from "@/plugins/slots";
 import type { Project } from "@paperclipai/shared";
 
 type ProjectSidebarSlot = ReturnType<typeof usePluginSlots>["slots"][number];
+
+interface StatusVisual {
+  Icon: typeof Ban;
+  className: string;
+  label: string;
+  description: string;
+}
+
+const STATUS_VISUALS: Record<ProjectActivityStatusValue, StatusVisual> = {
+  blocked: {
+    Icon: Ban,
+    className: "h-3.5 w-3.5 shrink-0 text-red-500",
+    label: "Blocked",
+    description: "One or more tickets are blocked and need to be unblocked.",
+  },
+  active: {
+    Icon: Loader2,
+    className: "h-3.5 w-3.5 shrink-0 animate-spin text-blue-500",
+    label: "Active",
+    description: "Agents are currently running on tickets in this project.",
+  },
+  idle: {
+    Icon: AlertCircle,
+    className: "h-3.5 w-3.5 shrink-0 text-amber-500",
+    label: "Idle",
+    description: "Open tickets are sitting in backlog, in progress, or in review — no agent is running on them right now.",
+  },
+  all_done: {
+    Icon: CheckCircle2,
+    className: "h-3.5 w-3.5 shrink-0 text-emerald-500",
+    label: "All done",
+    description: "Every ticket in this project is done or cancelled.",
+  },
+};
+
+function ProjectActivityStatusIcon({ status }: { status: ProjectActivityStatusValue }) {
+  const visual = STATUS_VISUALS[status];
+  const Icon = visual.Icon;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex shrink-0 items-center" aria-label={visual.label}>
+          <Icon className={visual.className} />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="right" className="max-w-[260px]">
+        <div className="text-xs font-medium">{visual.label}</div>
+        <div className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
+          {visual.description}
+        </div>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 function SortableProjectItem({
   activeProjectRef,
@@ -40,6 +95,7 @@ function SortableProjectItem({
   project,
   projectSidebarSlots,
   setSidebarOpen,
+  activityStatus,
 }: {
   activeProjectRef: string | null;
   companyId: string | null;
@@ -48,6 +104,7 @@ function SortableProjectItem({
   project: Project;
   projectSidebarSlots: ProjectSidebarSlot[];
   setSidebarOpen: (open: boolean) => void;
+  activityStatus: ProjectActivityStatusValue | null;
 }) {
   const {
     attributes,
@@ -90,12 +147,21 @@ function SortableProjectItem({
               : "text-foreground/80 hover:bg-accent/50 hover:text-foreground",
           )}
         >
-          <span
-            className="shrink-0 h-3.5 w-3.5 rounded-sm"
-            style={{ backgroundColor: project.color ?? "#6366f1" }}
-          />
+          {project.logoUrl ? (
+            <img
+              src={project.logoUrl}
+              alt=""
+              className="shrink-0 h-7 w-7 rounded-sm object-cover"
+            />
+          ) : (
+            <span
+              className="shrink-0 h-7 w-7 rounded-sm"
+              style={{ backgroundColor: project.color ?? "#6366f1" }}
+            />
+          )}
           <span className="flex-1 truncate">{project.name}</span>
           {project.pauseReason === "budget" ? <BudgetSidebarMarker title="Project paused by budget" /> : null}
+          {activityStatus ? <ProjectActivityStatusIcon status={activityStatus} /> : null}
         </NavLink>
         {projectSidebarSlots.length > 0 && (
           <div className="ml-5 flex flex-col gap-0.5">
@@ -133,6 +199,19 @@ export function SidebarProjects() {
     queryFn: () => projectsApi.list(selectedCompanyId!),
     enabled: !!selectedCompanyId,
   });
+  const { data: projectActivityStatuses } = useQuery({
+    queryKey: queryKeys.projects.activityStatus(selectedCompanyId!),
+    queryFn: () => projectsApi.activityStatus(selectedCompanyId!),
+    enabled: !!selectedCompanyId,
+    refetchInterval: 15_000,
+  });
+  const projectStatusById = useMemo(() => {
+    const map = new Map<string, ProjectActivityStatusValue>();
+    for (const row of projectActivityStatuses ?? []) {
+      map.set(row.projectId, row.status);
+    }
+    return map;
+  }, [projectActivityStatuses]);
   const { data: session } = useQuery({
     queryKey: queryKeys.auth.session,
     queryFn: () => authApi.getSession(),
@@ -229,6 +308,7 @@ export function SidebarProjects() {
                   project={project}
                   projectSidebarSlots={projectSidebarSlots}
                   setSidebarOpen={setSidebarOpen}
+                  activityStatus={projectStatusById.get(project.id) ?? null}
                 />
               ))}
             </div>

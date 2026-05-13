@@ -61,6 +61,7 @@ import { cn } from "../lib/utils";
 import { extractProviderIdWithFallback } from "../lib/model-utils";
 import { issueStatusText, issueStatusTextDefault, priorityColor, priorityColorDefault } from "../lib/status-colors";
 import { MarkdownEditor, type MarkdownEditorRef, type MentionOption } from "./MarkdownEditor";
+import { ProjectAvatar } from "./ProjectAvatar";
 import { AgentIcon } from "./AgentIconPicker";
 import { InlineEntitySelector, type InlineEntityOption } from "./InlineEntitySelector";
 
@@ -417,6 +418,18 @@ export function NewIssueDialog() {
     enabled: !!effectiveCompanyId && newIssueOpen,
   });
 
+  // Pre-selected assignee for new issues: respects an explicit caller-provided
+  // assignee on `newIssueDefaults`; otherwise defaults to the company's CEO agent
+  // when present, so the most-senior owner is the implicit starting point.
+  const defaultAssigneeValue = useMemo(() => {
+    const fromDefaults = assigneeValueFromSelection(newIssueDefaults);
+    if (fromDefaults) return fromDefaults;
+    const ceo = (agents ?? []).find(
+      (agent) => agent.role === "ceo" && agent.status !== "terminated",
+    );
+    return ceo ? assigneeValueFromSelection({ assigneeAgentId: ceo.id }) : "";
+  }, [agents, newIssueDefaults]);
+
   const { data: projects } = useQuery({
     queryKey: queryKeys.projects.list(effectiveCompanyId!),
     queryFn: () => projectsApi.list(effectiveCompanyId!),
@@ -694,7 +707,7 @@ export function NewIssueDialog() {
       setPriority(newIssueDefaults.priority ?? "");
       setProjectId(defaultProjectId);
       setProjectWorkspaceId(defaultProjectWorkspaceId);
-      setAssigneeValue(assigneeValueFromSelection(newIssueDefaults));
+      setAssigneeValue(defaultAssigneeValue);
       setAssigneeModelLane("primary");
       setAssigneeModelOverride("");
       setAssigneeThinkingEffort("");
@@ -712,7 +725,7 @@ export function NewIssueDialog() {
       const defaultProject = orderedProjects.find((project) => project.id === defaultProjectId);
       setProjectId(defaultProjectId);
       setProjectWorkspaceId(defaultProjectWorkspaceIdForProject(defaultProject));
-      setAssigneeValue(assigneeValueFromSelection(newIssueDefaults));
+      setAssigneeValue(defaultAssigneeValue);
       setReviewerValue("");
       setApproverValue("");
       setShowReviewerRow(false);
@@ -732,7 +745,7 @@ export function NewIssueDialog() {
       setAssigneeValue(
         newIssueDefaults.assigneeAgentId || newIssueDefaults.assigneeUserId
           ? assigneeValueFromSelection(newIssueDefaults)
-          : (draft.assigneeValue ?? draft.assigneeId ?? ""),
+          : (draft.assigneeValue ?? draft.assigneeId ?? defaultAssigneeValue),
       );
       setReviewerValue(draft.reviewerValue ?? "");
       setApproverValue(draft.approverValue ?? "");
@@ -760,7 +773,7 @@ export function NewIssueDialog() {
       setPriority(newIssueDefaults.priority ?? "");
       setProjectId(defaultProjectId);
       setProjectWorkspaceId(defaultProjectWorkspaceIdForProject(defaultProject));
-      setAssigneeValue(assigneeValueFromSelection(newIssueDefaults));
+      setAssigneeValue(defaultAssigneeValue);
       setReviewerValue("");
       setApproverValue("");
       setShowReviewerRow(false);
@@ -773,6 +786,27 @@ export function NewIssueDialog() {
       executionWorkspaceDefaultProjectId.current = defaultProject ? defaultProjectId || null : null;
     }
   }, [newIssueOpen, newIssueDefaults, orderedProjects, selectedCompanyId, setIssueText]);
+
+  // Back-fill the CEO assignee if agents arrive after the dialog opens.
+  // Runs only when the assignee is still untouched (empty) — once the user
+  // (or an explicit default) sets a value, the ref short-circuits so we
+  // never overwrite their choice on subsequent renders.
+  const assigneePrefilledRef = useRef(false);
+  useEffect(() => {
+    if (!newIssueOpen) {
+      assigneePrefilledRef.current = false;
+      return;
+    }
+    if (assigneePrefilledRef.current) return;
+    if (assigneeValue) {
+      assigneePrefilledRef.current = true;
+      return;
+    }
+    if (defaultAssigneeValue) {
+      setAssigneeValue(defaultAssigneeValue);
+      assigneePrefilledRef.current = true;
+    }
+  }, [newIssueOpen, assigneeValue, defaultAssigneeValue]);
 
   useEffect(() => {
     if (!supportsAssigneeOverrides) {
@@ -1322,10 +1356,7 @@ export function NewIssueDialog() {
                 renderTriggerValue={(option) =>
                   option && currentProject ? (
                     <>
-                      <span
-                        className="h-3.5 w-3.5 shrink-0 rounded-sm"
-                        style={{ backgroundColor: currentProject.color ?? "#6366f1" }}
-                      />
+                      <ProjectAvatar logoUrl={currentProject.logoUrl} color={currentProject.color} size="sm" />
                       <span className="truncate">{option.label}</span>
                     </>
                   ) : (
@@ -1337,10 +1368,7 @@ export function NewIssueDialog() {
                   const project = orderedProjects.find((item) => item.id === option.id);
                   return (
                     <>
-                      <span
-                        className="h-3.5 w-3.5 shrink-0 rounded-sm"
-                        style={{ backgroundColor: project?.color ?? "#6366f1" }}
-                      />
+                      <ProjectAvatar logoUrl={project?.logoUrl ?? null} color={project?.color ?? null} size="sm" />
                       <span className="truncate">{option.label}</span>
                     </>
                   );

@@ -547,6 +547,8 @@ describe("optimistic issue comments", () => {
           leadAgentId: null,
           targetDate: null,
           color: null,
+          logoAssetId: null,
+          logoUrl: null,
           env: null,
           pauseReason: null,
           pausedAt: null,

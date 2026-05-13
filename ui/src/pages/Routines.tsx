@@ -25,6 +25,7 @@ import { IssuesList } from "../components/IssuesList";
 import { PageSkeleton } from "../components/PageSkeleton";
 import { PageTabBar } from "../components/PageTabBar";
 import { AgentIcon } from "../components/AgentIconPicker";
+import { ProjectAvatar } from "../components/ProjectAvatar";
 import { InlineEntitySelector, type InlineEntityOption } from "../components/InlineEntitySelector";
 import { MarkdownEditor, type MarkdownEditorRef, type MentionOption } from "../components/MarkdownEditor";
 import {
@@ -238,7 +239,7 @@ function RoutineListRow({
   onDelete,
 }: {
   routine: RoutineListItem;
-  projectById: Map<string, { name: string; color?: string | null }>;
+  projectById: Map<string, { name: string; color?: string | null; logoUrl?: string | null }>;
   agentById: Map<string, { name: string; icon?: string | null }>;
   runningRoutineId: string | null;
   statusMutationRoutineId: string | null;
@@ -272,9 +273,10 @@ function RoutineListRow({
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
           <span className="flex items-center gap-2">
-            <span
-              className="h-2.5 w-2.5 shrink-0 rounded-sm"
-              style={{ backgroundColor: project?.color ?? "#64748b" }}
+            <ProjectAvatar
+              logoUrl={project?.logoUrl ?? null}
+              color={project?.color ?? null}
+              className="h-2.5 w-2.5"
             />
             <span>{routine.projectId ? (project?.name ?? "Unknown project") : "No project"}</span>
           </span>
@@ -940,9 +942,10 @@ export function Routines() {
                     renderTriggerValue={(option) =>
                       option && currentProject ? (
                         <>
-                          <span
-                            className="h-3.5 w-3.5 shrink-0 rounded-sm"
-                            style={{ backgroundColor: currentProject.color ?? "#64748b" }}
+                          <ProjectAvatar
+                            logoUrl={currentProject.logoUrl}
+                            color={currentProject.color}
+                            size="sm"
                           />
                           <span className="truncate">{option.label}</span>
                         </>
@@ -955,9 +958,10 @@ export function Routines() {
                       const project = projectById.get(option.id);
                       return (
                         <>
-                          <span
-                            className="h-3.5 w-3.5 shrink-0 rounded-sm"
-                            style={{ backgroundColor: project?.color ?? "#64748b" }}
+                          <ProjectAvatar
+                            logoUrl={project?.logoUrl ?? null}
+                            color={project?.color ?? null}
+                            size="sm"
                           />
                           <span className="truncate">{option.label}</span>
                         </>

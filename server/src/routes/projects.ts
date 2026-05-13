@@ -104,6 +104,13 @@ export function projectRoutes(db: Db) {
     res.json(result);
   });
 
+  router.get("/companies/:companyId/projects/activity-status", async (req, res) => {
+    const companyId = req.params.companyId as string;
+    assertCompanyAccess(req, companyId);
+    const result = await svc.activityStatus(companyId);
+    res.json(result);
+  });
+
   router.get("/projects/:id", async (req, res) => {
     const id = req.params.id as string;
     const project = await svc.getById(id);

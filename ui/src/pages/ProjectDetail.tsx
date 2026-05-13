@@ -25,6 +25,7 @@ import { PageTabBar } from "../components/PageTabBar";
 import { ProjectWorkspacesContent } from "../components/ProjectWorkspacesContent";
 import { buildProjectWorkspaceSummaries } from "../lib/project-workspaces-tab";
 import { collectLiveIssueIds } from "../lib/liveIssueIds";
+import { getAgentIdsToForceHeartbeat, getArchivableCompletedIssueIds } from "../lib/issue-bulk-actions";
 import { projectRouteRef } from "../lib/utils";
 import { Button } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/tabs";
@@ -193,6 +194,48 @@ function ProjectIssuesList({ projectId, companyId }: { projectId: string; compan
     },
   });
 
+  const archivableCompletedIssueIds = useMemo(
+    () => getArchivableCompletedIssueIds(issues ?? []),
+    [issues],
+  );
+  const forceHeartbeatAgentIds = useMemo(
+    () => getAgentIdsToForceHeartbeat(issues ?? []),
+    [issues],
+  );
+
+  const archiveCompletedMutation = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const archivedAt = new Date().toISOString();
+      await Promise.all(ids.map((id) => issuesApi.update(id, { hiddenAt: archivedAt })));
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.issues.listByProject(companyId, projectId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.issues.list(companyId) });
+    },
+  });
+
+  const forceHeartbeatMutation = useMutation({
+    mutationFn: async (agentIds: string[]) => {
+      await Promise.all(
+        agentIds.map((agentId) =>
+          agentsApi.wakeup(
+            agentId,
+            {
+              source: "on_demand",
+              triggerDetail: "manual",
+              reason: "force_heartbeat_project_board",
+              payload: { kind: "force_heartbeat", scope: "project", projectId },
+            },
+            companyId,
+          ),
+        ),
+      );
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.liveRuns(companyId) });
+    },
+  });
+
   return (
     <IssuesList
       issues={issues ?? []}
@@ -204,6 +247,12 @@ function ProjectIssuesList({ projectId, companyId }: { projectId: string; compan
       projectId={projectId}
       viewStateKey="paperclip:project-issues-view"
       onUpdateIssue={(id, data) => updateIssue.mutate({ id, data })}
+      archivableCompletedCount={archivableCompletedIssueIds.length}
+      isArchivingCompleted={archiveCompletedMutation.isPending}
+      onArchiveCompleted={() => archiveCompletedMutation.mutate(archivableCompletedIssueIds)}
+      forceHeartbeatAgentCount={forceHeartbeatAgentIds.length}
+      isForcingHeartbeat={forceHeartbeatMutation.isPending}
+      onForceHeartbeat={() => forceHeartbeatMutation.mutate(forceHeartbeatAgentIds)}
     />
   );
 }

@@ -1,6 +1,6 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, not, sql } from "drizzle-orm";
 import type { Db } from "@paperclipai/db";
-import { projects, projectGoals, goals, projectWorkspaces, workspaceRuntimeServices } from "@paperclipai/db";
+import { heartbeatRuns, issues, projects, projectGoals, goals, projectWorkspaces, workspaceRuntimeServices } from "@paperclipai/db";
 import {
   PROJECT_COLORS,
   deriveProjectUrlKey,
@@ -46,6 +46,8 @@ interface ProjectWithGoals extends Omit<ProjectRow, "executionWorkspacePolicy"> 
   urlKey: string;
   goalIds: string[];
   goals: ProjectGoalRef[];
+  /** Public URL for the logo asset content, or null when no logo set. */
+  logoUrl: string | null;
   executionWorkspacePolicy: ProjectExecutionWorkspacePolicy | null;
   codebase: ProjectCodebase;
   workspaces: ProjectWorkspace[];
@@ -95,6 +97,7 @@ async function attachGoals(db: Db, rows: ProjectRow[]): Promise<ProjectWithGoals
       urlKey: deriveProjectUrlKey(r.name, r.id),
       goalIds: g.map((x) => x.id),
       goals: g,
+      logoUrl: r.logoAssetId ? `/api/assets/${r.logoAssetId}/content` : null,
       executionWorkspacePolicy: parseProjectExecutionWorkspacePolicy(r.executionWorkspacePolicy),
     } as ProjectWithGoals;
   });
@@ -446,10 +449,12 @@ export function projectService(db: Db) {
         projectData.color = nextColor;
       }
 
+      // Archived projects are excluded so their names free up — the user can
+      // reuse a name once a project is archived without manual cleanup.
       const existingProjects = await db
         .select({ id: projects.id, name: projects.name })
         .from(projects)
-        .where(eq(projects.companyId, companyId));
+        .where(and(eq(projects.companyId, companyId), isNull(projects.archivedAt)));
       projectData.name = resolveProjectNameForUniqueShortname(projectData.name, existingProjects);
 
       // Also write goalId to the legacy column (first goal or null)
@@ -487,10 +492,12 @@ export function projectService(db: Db) {
         const existingShortname = normalizeProjectUrlKey(existingProject.name);
         const nextShortname = normalizeProjectUrlKey(projectData.name);
         if (existingShortname !== nextShortname) {
+          // Archived projects don't reserve their names — only check against
+          // live ones (the one being updated is excluded explicitly).
           const existingProjects = await db
             .select({ id: projects.id, name: projects.name })
             .from(projects)
-            .where(eq(projects.companyId, existingProject.companyId));
+            .where(and(eq(projects.companyId, existingProject.companyId), isNull(projects.archivedAt)));
           projectData.name = resolveProjectNameForUniqueShortname(projectData.name, existingProjects, {
             excludeProjectId: id,
           });
@@ -892,21 +899,100 @@ export function projectService(db: Db) {
       }
 
       const rows = await db
-        .select({ id: projects.id, companyId: projects.companyId, name: projects.name })
+        .select({ id: projects.id, companyId: projects.companyId, name: projects.name, archivedAt: projects.archivedAt })
         .from(projects)
         .where(eq(projects.companyId, companyId));
       const matches = rows.filter((row) => deriveProjectUrlKey(row.name, row.id) === urlKey);
-      if (matches.length === 1) {
-        const match = matches[0]!;
+      // Prefer non-archived matches when both kinds share a URL key — this
+      // happens after a user reuses a name from a previously-archived project.
+      const liveMatches = matches.filter((row) => !row.archivedAt);
+      const archivedMatches = matches.filter((row) => row.archivedAt);
+      const preferred = liveMatches.length > 0 ? liveMatches : archivedMatches;
+      if (preferred.length === 1) {
+        const match = preferred[0]!;
         return {
           project: { id: match.id, companyId: match.companyId, urlKey: deriveProjectUrlKey(match.name, match.id) },
           ambiguous: false,
         } as const;
       }
-      if (matches.length > 1) {
+      if (preferred.length > 1) {
         return { project: null, ambiguous: true } as const;
       }
       return { project: null, ambiguous: false } as const;
+    },
+
+    /**
+     * Returns a per-project activity status used by the sidebar to render a
+     * tiny indicator. The status priorities (most→least critical) are:
+     *
+     *   "blocked"  — at least one open issue has status === "blocked"
+     *   "active"   — at least one open issue is currently running on a
+     *                heartbeat run (status queued/running)
+     *   "idle"     — open issues exist but none are running
+     *   "all_done" — every issue is done/cancelled (or there are none)
+     *
+     * Hidden issues (e.g. DM threads) are excluded.
+     */
+    activityStatus: async (
+      companyId: string,
+    ): Promise<Array<{ projectId: string; status: "blocked" | "active" | "idle" | "all_done" }>> => {
+      const allProjects = await db
+        .select({ id: projects.id })
+        .from(projects)
+        .where(eq(projects.companyId, companyId));
+
+      if (allProjects.length === 0) return [];
+
+      const openIssues = await db
+        .select({
+          id: issues.id,
+          projectId: issues.projectId,
+          status: issues.status,
+        })
+        .from(issues)
+        .where(
+          and(
+            eq(issues.companyId, companyId),
+            isNull(issues.hiddenAt),
+            not(inArray(issues.status, ["done", "cancelled"])),
+          ),
+        );
+
+      const activeRunRows = await db
+        .select({
+          issueId: sql<string | null>`${heartbeatRuns.contextSnapshot} ->> 'issueId'`,
+        })
+        .from(heartbeatRuns)
+        .where(
+          and(
+            eq(heartbeatRuns.companyId, companyId),
+            inArray(heartbeatRuns.status, ["queued", "running"]),
+          ),
+        );
+      const activeIssueIds = new Set(
+        activeRunRows
+          .map((row) => row.issueId)
+          .filter((id): id is string => Boolean(id)),
+      );
+
+      type ProjectAggregate = { hasOpen: boolean; hasBlocked: boolean; hasActive: boolean };
+      const agg = new Map<string, ProjectAggregate>();
+      for (const issue of openIssues) {
+        if (!issue.projectId) continue;
+        const entry = agg.get(issue.projectId) ?? { hasOpen: false, hasBlocked: false, hasActive: false };
+        entry.hasOpen = true;
+        if (issue.status === "blocked") entry.hasBlocked = true;
+        if (activeIssueIds.has(issue.id)) entry.hasActive = true;
+        agg.set(issue.projectId, entry);
+      }
+
+      return allProjects.map((project) => {
+        const entry = agg.get(project.id);
+        if (!entry || !entry.hasOpen) return { projectId: project.id, status: "all_done" as const };
+        if (entry.hasBlocked) return { projectId: project.id, status: "blocked" as const };
+        if (entry.hasActive) return { projectId: project.id, status: "active" as const };
+        return { projectId: project.id, status: "idle" as const };
+      });
     },
   };
 }

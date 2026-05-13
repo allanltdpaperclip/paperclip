@@ -939,9 +939,13 @@ export function Inbox() {
     return map;
   }, [issues]);
   const projectById = useMemo(() => {
-    const map = new Map<string, { name: string; color: string | null }>();
+    const map = new Map<string, { name: string; color: string | null; logoUrl: string | null }>();
     for (const project of projects ?? []) {
-      map.set(project.id, { name: project.name, color: project.color });
+      map.set(project.id, {
+        name: project.name,
+        color: project.color,
+        logoUrl: project.logoUrl ?? null,
+      });
     }
     return map;
   }, [projects]);
@@ -2220,6 +2224,7 @@ export function Inbox() {
                             columns={visibleTrailingIssueColumns}
                             projectName={project?.name ?? null}
                             projectColor={project?.color ?? null}
+                            projectLogoUrl={project?.logoUrl ?? null}
                             workspaceName={resolveIssueWorkspaceName(issue, {
                               executionWorkspaceById,
                               projectWorkspaceById,

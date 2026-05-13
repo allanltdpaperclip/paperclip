@@ -8,6 +8,7 @@ import { heartbeatsApi } from "../api/heartbeats";
 import { useCompany } from "../context/CompanyContext";
 import { useBreadcrumbs } from "../context/BreadcrumbContext";
 import { collectLiveIssueIds } from "../lib/liveIssueIds";
+import { getAgentIdsToForceHeartbeat, getArchivableCompletedIssueIds } from "../lib/issue-bulk-actions";
 import { queryKeys } from "../lib/queryKeys";
 import { createIssueDetailLocationState } from "../lib/issueDetailBreadcrumb";
 import { EmptyState } from "../components/EmptyState";
@@ -173,10 +174,11 @@ export function Issues() {
   });
 
   const archivableCompletedIssueIds = useMemo(
-    () =>
-      issues
-        .filter((issue) => (issue.status === "done" || issue.status === "cancelled") && !issue.hiddenAt)
-        .map((issue) => issue.id),
+    () => getArchivableCompletedIssueIds(issues),
+    [issues],
+  );
+  const forceHeartbeatAgentIds = useMemo(
+    () => getAgentIdsToForceHeartbeat(issues),
     [issues],
   );
 
@@ -187,6 +189,28 @@ export function Issues() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.issues.list(selectedCompanyId!) });
+    },
+  });
+
+  const forceHeartbeatMutation = useMutation({
+    mutationFn: async (agentIds: string[]) => {
+      await Promise.all(
+        agentIds.map((agentId) =>
+          agentsApi.wakeup(
+            agentId,
+            {
+              source: "on_demand",
+              triggerDetail: "manual",
+              reason: "force_heartbeat_board",
+              payload: { kind: "force_heartbeat", scope: "board" },
+            },
+            selectedCompanyId!,
+          ),
+        ),
+      );
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.liveRuns(selectedCompanyId!) });
     },
   });
 
@@ -216,6 +240,9 @@ export function Issues() {
       archivableCompletedCount={archivableCompletedIssueIds.length}
       isArchivingCompleted={archiveCompletedMutation.isPending}
       onArchiveCompleted={() => archiveCompletedMutation.mutate(archivableCompletedIssueIds)}
+      forceHeartbeatAgentCount={forceHeartbeatAgentIds.length}
+      isForcingHeartbeat={forceHeartbeatMutation.isPending}
+      onForceHeartbeat={() => forceHeartbeatMutation.mutate(forceHeartbeatAgentIds)}
       searchFilters={participantAgentId || workspaceIdFilter ? { participantAgentId, workspaceId: workspaceIdFilter } : undefined}
     />
   );

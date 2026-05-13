@@ -41,10 +41,17 @@ interface Agent {
   name: string;
 }
 
+export interface KanbanProjectInfo {
+  name: string;
+  color: string | null;
+  logoUrl: string | null;
+}
+
 interface KanbanBoardProps {
   issues: Issue[];
   agents?: Agent[];
   liveIssueIds?: Set<string>;
+  projectsById?: ReadonlyMap<string, KanbanProjectInfo>;
   onUpdateIssue: (id: string, data: Record<string, unknown>) => void;
 }
 
@@ -55,11 +62,13 @@ function KanbanColumn({
   issues,
   agents,
   liveIssueIds,
+  projectsById,
 }: {
   status: string;
   issues: Issue[];
   agents?: Agent[];
   liveIssueIds?: Set<string>;
+  projectsById?: ReadonlyMap<string, KanbanProjectInfo>;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
 
@@ -96,6 +105,7 @@ function KanbanColumn({
               issue={issue}
               agents={agents}
               isLive={liveIssueIds?.has(issue.id)}
+              project={issue.projectId ? projectsById?.get(issue.projectId) ?? null : null}
             />
           ))}
         </SortableContext>
@@ -111,11 +121,13 @@ function KanbanCard({
   agents,
   isLive,
   isOverlay,
+  project,
 }: {
   issue: Issue;
   agents?: Agent[];
   isLive?: boolean;
   isOverlay?: boolean;
+  project?: KanbanProjectInfo | null;
 }) {
   const {
     attributes,
@@ -155,16 +167,37 @@ function KanbanCard({
           if (isDragging) e.preventDefault();
         }}
       >
-        <div className="flex items-start gap-1.5 mb-1.5">
+        <div className="flex items-center gap-1.5 mb-1.5">
           <span className="text-xs text-muted-foreground font-mono shrink-0">
             {issue.identifier ?? issue.id.slice(0, 8)}
           </span>
           {isLive && (
-            <span className="relative flex h-2 w-2 shrink-0 mt-0.5">
+            <span className="relative flex h-2 w-2 shrink-0">
               <span className="animate-pulse absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500" />
             </span>
           )}
+          {project ? (
+            <span
+              className="ml-auto inline-flex min-w-0 shrink items-center gap-1 text-xs text-muted-foreground"
+              title={project.name}
+            >
+              {project.logoUrl ? (
+                <img
+                  src={project.logoUrl}
+                  alt=""
+                  className="h-3.5 w-3.5 shrink-0 rounded-sm object-cover"
+                />
+              ) : (
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: project.color ?? "#6366f1" }}
+                  aria-hidden
+                />
+              )}
+              <span className="truncate">{project.name}</span>
+            </span>
+          ) : null}
         </div>
         <p className="text-sm leading-snug line-clamp-2 mb-2">{issue.title}</p>
         <div className="flex items-center gap-2">
@@ -191,6 +224,7 @@ export function KanbanBoard({
   issues,
   agents,
   liveIssueIds,
+  projectsById,
   onUpdateIssue,
 }: KanbanBoardProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -268,12 +302,18 @@ export function KanbanBoard({
             issues={columnIssues[status] ?? []}
             agents={agents}
             liveIssueIds={liveIssueIds}
+            projectsById={projectsById}
           />
         ))}
       </div>
       <DragOverlay>
         {activeIssue ? (
-          <KanbanCard issue={activeIssue} agents={agents} isOverlay />
+          <KanbanCard
+            issue={activeIssue}
+            agents={agents}
+            isOverlay
+            project={activeIssue.projectId ? projectsById?.get(activeIssue.projectId) ?? null : null}
+          />
         ) : null}
       </DragOverlay>
     </DndContext>

@@ -73,7 +73,7 @@ interface MarkdownEditorProps {
   bordered?: boolean;
   /** List of mentionable entities. Enables @-mention autocomplete. */
   mentions?: MentionOption[];
-  /** Called on Cmd/Ctrl+Enter */
+  /** Called on Cmd/Ctrl+Enter — the standard submit chord across every editor in the app. */
   onSubmit?: () => void;
   /** Render the rich editor without allowing edits. */
   readOnly?: boolean;
@@ -1052,7 +1052,9 @@ export const MarkdownEditor = forwardRef<MarkdownEditorRef, MarkdownEditorProps>
           }}
           onBlur={() => onBlur?.()}
           onKeyDown={(event) => {
-            if (onSubmit && event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+            if (!onSubmit || event.key !== "Enter") return;
+            // Cmd/Ctrl+Enter submits; Enter inserts a newline.
+            if (event.metaKey || event.ctrlKey) {
               event.preventDefault();
               onSubmit();
             }
@@ -1077,7 +1079,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorRef, MarkdownEditorProps>
       )}
       onKeyDownCapture={(e) => {
         if (readOnly) return;
-        // Cmd/Ctrl+Enter to submit
+        // Cmd/Ctrl+Enter submits; Enter inserts a newline. Standard across every
+        // input in the app.
         if (onSubmit && e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
           e.preventDefault();
           e.stopPropagation();

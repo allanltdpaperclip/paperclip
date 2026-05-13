@@ -66,6 +66,9 @@ export interface Project {
   leadAgentId: string | null;
   targetDate: string | null;
   color: string | null;
+  logoAssetId: string | null;
+  /** Derived URL for fetching the logo asset content (null when no logo set). */
+  logoUrl: string | null;
   env: AgentEnvConfig | null;
   pauseReason: PauseReason | null;
   pausedAt: Date | null;

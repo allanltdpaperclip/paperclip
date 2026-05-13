@@ -79,6 +79,7 @@ export const MODEL_PROFILE_KEYS = ["cheap"] as const;
 export type ModelProfileKey = (typeof MODEL_PROFILE_KEYS)[number];
 
 export const AGENT_ICON_NAMES = [
+  // — Tech / agent core —
   "bot",
   "cpu",
   "brain",
@@ -120,6 +121,93 @@ export const AGENT_ICON_NAMES = [
   "hexagon",
   "pentagon",
   "fingerprint",
+  // — Roles / work —
+  "briefcase",
+  "building",
+  "factory",
+  "scale",
+  "gavel",
+  "stethoscope",
+  "glasses",
+  "graduation-cap",
+  "pen-tool",
+  "edit",
+  "clipboard",
+  "clipboard-check",
+  "calculator",
+  "calendar",
+  "clock",
+  // — Communication —
+  "phone",
+  "headphones",
+  "mic",
+  "megaphone",
+  "send",
+  "inbox",
+  "bookmark",
+  // — Media / creative —
+  "camera",
+  "video",
+  "image",
+  "music",
+  "film",
+  "palette",
+  "paintbrush",
+  // — Charts / analytics —
+  "bar-chart",
+  "pie-chart",
+  "line-chart",
+  "trending-up",
+  "activity",
+  // — Money —
+  "dollar-sign",
+  "banknote",
+  "credit-card",
+  "coins",
+  "percent",
+  // — Travel —
+  "plane",
+  "ship",
+  "truck",
+  "car",
+  "bike",
+  // — Nature —
+  "sun",
+  "moon",
+  "cloud",
+  "snowflake",
+  "leaf",
+  "mountain",
+  "droplet",
+  // — Tools / infra —
+  "scissors",
+  "paperclip",
+  "key",
+  "map",
+  "compass",
+  "server",
+  "hard-drive",
+  "wifi",
+  "signal",
+  // — Recognition / status —
+  "thumbs-up",
+  "badge-check",
+  "award",
+  "trophy",
+  "gift",
+  "flag",
+  "bell",
+  "hourglass",
+  // — Fun / mascots —
+  "cat",
+  "dog",
+  "bird",
+  "fish",
+  // — Reading / drinks —
+  "book",
+  "newspaper",
+  "coffee",
+  "beer",
 ] as const;
 export type AgentIconName = (typeof AGENT_ICON_NAMES)[number];
 
@@ -186,6 +274,7 @@ export const ISSUE_ORIGIN_KINDS = [
   "harness_liveness_escalation",
   "issue_productivity_review",
   "stranded_issue_recovery",
+  "direct_message",
 ] as const;
 export type BuiltInIssueOriginKind = (typeof ISSUE_ORIGIN_KINDS)[number];
 export type PluginIssueOriginKind = `plugin:${string}`;

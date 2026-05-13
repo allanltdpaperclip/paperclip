@@ -28,6 +28,7 @@ import { buildExecutionPolicy, stageParticipantValues } from "../lib/issue-execu
 import { formatMonitorOffset } from "../lib/issue-monitor";
 import { StatusIcon } from "./StatusIcon";
 import { PriorityIcon } from "./PriorityIcon";
+import { ProjectAvatar } from "./ProjectAvatar";
 import { Identity } from "./Identity";
 import { IssueReferencePill } from "./IssueReferencePill";
 import { formatDate, cn, projectUrl } from "../lib/utils";
@@ -922,9 +923,10 @@ export function IssueProperties({
 
   const projectTrigger = issue.projectId ? (
     <>
-      <span
-        className="shrink-0 h-3 w-3 rounded-sm"
-        style={{ backgroundColor: orderedProjects.find((p) => p.id === issue.projectId)?.color ?? "#6366f1" }}
+      <ProjectAvatar
+        logoUrl={issueProject?.logoUrl ?? null}
+        color={issueProject?.color ?? null}
+        className="h-3 w-3"
       />
       <span className="text-sm break-words min-w-0">{projectName(issue.projectId)}</span>
     </>
@@ -936,13 +938,14 @@ export function IssueProperties({
   );
   const projectPickerOptions = orderItemsBySelectedAndRecent(
     [
-      { id: "", kind: "none" as const, name: "No project", color: null as string | null },
+      { id: "", kind: "none" as const, name: "No project", color: null as string | null, logoUrl: null as string | null },
       ...orderedProjects.map((project) => ({
         id: project.id,
         kind: "project" as const,
         project,
         name: project.name,
         color: project.color ?? null,
+        logoUrl: project.logoUrl ?? null,
       })),
     ],
     issue.projectId ?? "",
@@ -998,9 +1001,10 @@ export function IssueProperties({
               }}
             >
               {option.kind === "project" ? (
-                <span
-                  className="shrink-0 h-3 w-3 rounded-sm"
-                  style={{ backgroundColor: option.color ?? "#6366f1" }}
+                <ProjectAvatar
+                  logoUrl={option.logoUrl}
+                  color={option.color}
+                  className="h-3 w-3"
                 />
               ) : null}
               {option.name}

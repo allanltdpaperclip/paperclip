@@ -13,6 +13,7 @@ import { instanceSettingsApi } from "../api/instanceSettings";
 import { queryKeys } from "../lib/queryKeys";
 import { IssueWorkspaceCard } from "./IssueWorkspaceCard";
 import { AgentIcon } from "./AgentIconPicker";
+import { ProjectAvatar } from "./ProjectAvatar";
 import { InlineEntitySelector, type InlineEntityOption } from "./InlineEntitySelector";
 import { getRecentAssigneeIds, sortAgentsByRecency, trackRecentAssignee } from "../lib/recent-assignees";
 import { getRecentProjectIds, trackRecentProject } from "../lib/recent-projects";
@@ -417,9 +418,10 @@ export function RoutineRunVariablesDialog({
                 renderTriggerValue={(option) =>
                   option && selectedProject ? (
                     <>
-                      <span
-                        className="h-3.5 w-3.5 shrink-0 rounded-sm"
-                        style={{ backgroundColor: selectedProject.color ?? "#64748b" }}
+                      <ProjectAvatar
+                        logoUrl={selectedProject.logoUrl}
+                        color={selectedProject.color}
+                        size="sm"
                       />
                       <span className="truncate">{option.label}</span>
                     </>
@@ -432,9 +434,10 @@ export function RoutineRunVariablesDialog({
                   const project = projects.find((entry) => entry.id === option.id);
                   return (
                     <>
-                      <span
-                        className="h-3.5 w-3.5 shrink-0 rounded-sm"
-                        style={{ backgroundColor: project?.color ?? "#64748b" }}
+                      <ProjectAvatar
+                        logoUrl={project?.logoUrl ?? null}
+                        color={project?.color ?? null}
+                        size="sm"
                       />
                       <span className="truncate">{option.label}</span>
                     </>
