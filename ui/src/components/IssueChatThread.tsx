@@ -106,7 +106,7 @@ import { cn, formatDateTime, formatShortDate } from "../lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
-import { AlertTriangle, ArrowRight, Brain, Check, ChevronDown, Copy, Hammer, Loader2, MoreHorizontal, Paperclip, PauseCircle, Search, Square, ThumbsDown, ThumbsUp } from "lucide-react";
+import { AlertTriangle, ArrowRight, Brain, Check, ChevronDown, Copy, CornerUpLeft, Hammer, Loader2, MoreHorizontal, Paperclip, PauseCircle, Search, Square, ThumbsDown, ThumbsUp } from "lucide-react";
 import { IssueBlockedNotice } from "./IssueBlockedNotice";
 
 interface IssueChatMessageContext {
@@ -143,6 +143,9 @@ interface IssueChatMessageContext {
   onCancelInteraction?: (
     interaction: AskUserQuestionsInteraction,
   ) => Promise<void> | void;
+  /** Invoked when the user clicks the "Reply" affordance on a message — sends a
+   *  markdown-quoted version of that message into the composer for inline reply. */
+  onReplyToMessage?: (quote: { author: string; body: string }) => void;
 }
 
 const IssueChatCtx = createContext<IssueChatMessageContext>({
@@ -235,6 +238,9 @@ interface CommentReassignment {
 export interface IssueChatComposerHandle {
   focus: () => void;
   restoreDraft: (submittedBody: string) => void;
+  /** Prepend a quoted reply (markdown blockquote) to the current draft and focus.
+   *  Optional so older test fixtures that only stub focus/restoreDraft still type-check. */
+  insertReplyQuote?: (quote: { author: string; body: string }) => void;
 }
 
 interface IssueChatComposerProps {
@@ -1183,6 +1189,7 @@ function IssueChatUserMessage({
     onCancelQueued,
     currentUserId,
     userProfileMap,
+    onReplyToMessage,
   } = useContext(IssueChatCtx);
   const custom = message.metadata.custom as Record<string, unknown>;
   const anchorId = typeof custom.anchorId === "string" ? custom.anchorId : undefined;
@@ -1214,8 +1221,8 @@ function IssueChatUserMessage({
   );
   const messageBody = (
     <div className={cn("flex min-w-0 max-w-[85%] flex-col", isCurrentUser && "items-end")}>
-      <div className={cn("mb-1 flex items-center gap-2 px-1", isCurrentUser ? "justify-end" : "justify-start")}>
-        <span className="text-sm font-medium text-foreground">{resolvedAuthorName}</span>
+      <div className={cn("mb-0.5 flex items-center gap-2 px-1", isCurrentUser ? "justify-end" : "justify-start")}>
+        <span className="text-xs font-medium text-foreground">{resolvedAuthorName}</span>
         {followUpRequested ? (
           <Badge variant="outline" className="text-[10px] uppercase tracking-[0.14em]">
             Follow-up
@@ -1224,10 +1231,12 @@ function IssueChatUserMessage({
       </div>
       <div
         className={cn(
-          "min-w-0 max-w-full overflow-hidden break-all rounded-2xl px-4 py-2.5",
-          queued
-            ? "bg-amber-50/80 dark:bg-amber-500/10"
-            : "bg-muted",
+          "min-w-0 max-w-full overflow-hidden break-words rounded-2xl px-3 py-1.5 text-sm",
+          isCurrentUser
+            ? "rounded-tr-md bg-primary/10 border border-primary/15"
+            : queued
+              ? "rounded-tl-md bg-amber-50/80 dark:bg-amber-500/10"
+              : "rounded-tl-md bg-muted/70 border border-border/50",
           pending && "opacity-80",
         )}
       >
@@ -1306,6 +1315,23 @@ function IssueChatUserMessage({
           >
             {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
           </button>
+          {onReplyToMessage ? (
+            <button
+              type="button"
+              className="inline-flex h-6 w-6 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+              title="Reply with quote"
+              aria-label="Reply with quote"
+              onClick={() => {
+                const body = message.content
+                  .filter((p): p is { type: "text"; text: string } => p.type === "text")
+                  .map((p) => p.text)
+                  .join("\n\n");
+                onReplyToMessage({ author: resolvedAuthorName, body });
+              }}
+            >
+              <CornerUpLeft className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
         </div>
       )}
     </div>
@@ -1313,7 +1339,7 @@ function IssueChatUserMessage({
 
   return (
     <div id={anchorId}>
-      <div className={cn("group flex items-start gap-2.5", isCurrentUser && "justify-end")}>
+      <div className={cn("group flex items-start gap-2", isCurrentUser && "justify-end")}>
         {isCurrentUser ? (
           <>
             {messageBody}
@@ -1350,6 +1376,7 @@ function IssueChatAssistantMessage({
     stopRunLabel = "Stop run",
     stoppingRunLabel = "Stopping...",
     stopRunVariant = "stop",
+    onReplyToMessage,
   } = useContext(IssueChatCtx);
   const custom = message.metadata.custom as Record<string, unknown>;
   const anchorId = typeof custom.anchorId === "string" ? custom.anchorId : undefined;
@@ -1409,7 +1436,7 @@ function IssueChatAssistantMessage({
 
   return (
     <div id={anchorId}>
-      <div className="flex items-start gap-2.5 py-1.5">
+      <div className="group flex items-start gap-2 py-1">
         <Avatar size="sm" className="shrink-0">
           {agentIcon ? (
             <AvatarFallback><AgentIcon icon={agentIcon} className="h-3.5 w-3.5" /></AvatarFallback>
@@ -1425,7 +1452,7 @@ function IssueChatAssistantMessage({
               className="group flex w-full items-center gap-2 py-0.5 text-left"
               onClick={() => setFolded((v) => !v)}
             >
-              <span className="text-sm font-medium text-foreground">{authorName}</span>
+              <span className="text-xs font-medium text-foreground">{authorName}</span>
               <span className="text-xs text-muted-foreground/60">{chainOfThoughtLabel?.toLowerCase()}</span>
               <span className="ml-auto flex items-center gap-1.5">
                 {message.createdAt ? (
@@ -1437,8 +1464,8 @@ function IssueChatAssistantMessage({
               </span>
             </button>
           ) : (
-            <div className="mb-1.5 flex items-center gap-2">
-              <span className="text-sm font-medium text-foreground">{authorName}</span>
+            <div className="mb-0.5 flex items-center gap-2 px-1">
+              <span className="text-xs font-medium text-foreground">{authorName}</span>
               {followUpRequested ? (
                 <Badge variant="outline" className="text-[10px] uppercase tracking-[0.14em]">
                   Follow-up
@@ -1455,7 +1482,7 @@ function IssueChatAssistantMessage({
 
           {!folded ? (
             <>
-              <div className="space-y-3">
+              <div className="space-y-3 rounded-2xl rounded-tl-md border border-border/40 bg-card/50 px-3 py-2 text-sm">
                 <IssueChatAssistantParts message={message} hasCoT={hasCoT} />
                 {message.content.length === 0 && waitingText ? (
                   <div className="flex items-center gap-2.5 rounded-lg px-1 py-2">
@@ -1498,6 +1525,19 @@ function IssueChatAssistantMessage({
                 >
                   {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                 </button>
+                {onReplyToMessage ? (
+                  <button
+                    type="button"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                    title="Reply with quote"
+                    aria-label="Reply with quote"
+                    onClick={() => {
+                      onReplyToMessage({ author: authorName, body: copyText });
+                    }}
+                  >
+                    <CornerUpLeft className="h-3.5 w-3.5" />
+                  </button>
+                ) : null}
                 {commentId && onVote ? (
                   <IssueChatFeedbackButtons
                     activeVote={activeVote}
@@ -2709,6 +2749,16 @@ const IssueChatComposer = forwardRef<IssueChatComposerHandle, IssueChatComposerP
       );
       focusComposer();
     },
+    insertReplyQuote: ({ author, body: quotedBody }) => {
+      // Build a Markdown blockquote: author bold, every line prefixed with "> ".
+      const trimmed = (quotedBody ?? "").trim();
+      const lines = trimmed.length > 0 ? trimmed.split(/\r?\n/) : [""];
+      const quoted = lines.map((line) => `> ${line}`).join("\n");
+      const header = author ? `**@${author} wrote:**` : "**Reply:**";
+      const block = `${header}\n${quoted}\n\n`;
+      setBody((current) => (current ? `${block}${current}` : block));
+      focusComposer();
+    },
   }), []);
 
   async function handleSubmit() {
@@ -3122,6 +3172,25 @@ export function IssueChatThread({
   onRefreshLatestComments,
 }: IssueChatThreadProps) {
   const location = useLocation();
+  // Internal ref used to drive composer-targeted actions (e.g. the per-message
+  // "Reply" affordance) regardless of whether the parent supplied a composerRef.
+  const localComposerRef = useRef<IssueChatComposerHandle | null>(null);
+  const composedComposerRef = useCallback(
+    (node: IssueChatComposerHandle | null) => {
+      localComposerRef.current = node;
+      if (typeof composerRef === "function") composerRef(node);
+      else if (composerRef && typeof composerRef === "object") {
+        (composerRef as { current: IssueChatComposerHandle | null }).current = node;
+      }
+    },
+    [composerRef],
+  );
+  const handleReplyToMessage = useCallback(
+    (quote: { author: string; body: string }) => {
+      localComposerRef.current?.insertReplyQuote?.(quote);
+    },
+    [],
+  );
   const lastScrolledHashRef = useRef<string | null>(null);
   const virtualizedThreadRef = useRef<VirtualizedIssueChatThreadListHandle | null>(null);
   const bottomAnchorRef = useRef<HTMLDivElement | null>(null);
@@ -3597,6 +3666,7 @@ export function IssueChatThread({
       onRejectInteraction: stableOnRejectInteraction,
       onSubmitInteractionAnswers: stableOnSubmitInteractionAnswers,
       onCancelInteraction: stableOnCancelInteraction,
+      onReplyToMessage: handleReplyToMessage,
     }),
     [
       feedbackDataSharingPreference,
@@ -3617,6 +3687,7 @@ export function IssueChatThread({
       stableOnRejectInteraction,
       stableOnSubmitInteractionAnswers,
       stableOnCancelInteraction,
+      handleReplyToMessage,
     ],
   );
 
@@ -3658,7 +3729,7 @@ export function IssueChatThread({
           <div data-testid="thread-root">
             <div
               data-testid="thread-viewport"
-              className={variant === "embedded" ? "space-y-3" : "space-y-4"}
+              className={variant === "embedded" ? "space-y-1.5" : "space-y-2"}
             >
               {messages.length === 0 ? (
                 <div className={cn(
@@ -3723,7 +3794,7 @@ export function IssueChatThread({
             className="sticky bottom-[calc(env(safe-area-inset-bottom)+20px)] z-20 space-y-2 bg-gradient-to-t from-background via-background/95 to-background/0 pt-6"
           >
             <IssueChatComposer
-              ref={composerRef}
+              ref={composedComposerRef}
               onImageUpload={imageUploadHandler}
               onAttachImage={onAttachImage}
               draftKey={draftKey}
