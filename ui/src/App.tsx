@@ -25,7 +25,7 @@ import { Approvals } from "./pages/Approvals";
 import { ApprovalDetail } from "./pages/ApprovalDetail";
 import { Costs } from "./pages/Costs";
 import { Activity } from "./pages/Activity";
-import { Inbox } from "./pages/Inbox";
+import { HR } from "./pages/HR";
 import { DirectMessages } from "./pages/DirectMessages";
 import { CompanySettings } from "./pages/CompanySettings";
 import { CompanyEnvironments } from "./pages/CompanyEnvironments";
@@ -54,7 +54,6 @@ import { JoinRequestQueue } from "./pages/JoinRequestQueue";
 import { NotFoundPage } from "./pages/NotFound";
 import { useCompany } from "./context/CompanyContext";
 import { useDialogActions } from "./context/DialogContext";
-import { loadLastInboxTab } from "./lib/inbox";
 import { shouldRedirectCompanylessRouteToOnboarding } from "./lib/onboarding-route";
 
 function boardRoutes() {
@@ -120,13 +119,15 @@ function boardRoutes() {
       <Route path="approvals/:approvalId" element={<ApprovalDetail />} />
       <Route path="costs" element={<Costs />} />
       <Route path="activity" element={<Activity />} />
-      <Route path="inbox" element={<InboxRootRedirect />} />
-      <Route path="inbox/mine" element={<Inbox />} />
-      <Route path="inbox/recent" element={<Inbox />} />
-      <Route path="inbox/unread" element={<Inbox />} />
-      <Route path="inbox/all" element={<Inbox />} />
+      <Route path="inbox" element={<HR />} />
+      {/* Legacy subpaths kept as redirects so any bookmark or in-app link
+          ("/inbox/mine", etc.) doesn't 404 after the Inbox→HR repurposing. */}
+      <Route path="inbox/mine" element={<Navigate to="/inbox" replace />} />
+      <Route path="inbox/recent" element={<Navigate to="/inbox" replace />} />
+      <Route path="inbox/unread" element={<Navigate to="/inbox" replace />} />
+      <Route path="inbox/all" element={<Navigate to="/inbox" replace />} />
       <Route path="inbox/requests" element={<JoinRequestQueue />} />
-      <Route path="inbox/new" element={<Navigate to="/inbox/mine" replace />} />
+      <Route path="inbox/new" element={<Navigate to="/inbox" replace />} />
       <Route path="dm" element={<DirectMessages />} />
       <Route path="dm/:agentRef" element={<DirectMessages />} />
       <Route path="u/:userSlug" element={<UserProfile />} />
@@ -136,10 +137,6 @@ function boardRoutes() {
       <Route path="*" element={<NotFoundPage scope="board" />} />
     </>
   );
-}
-
-function InboxRootRedirect() {
-  return <Navigate to={`/inbox/${loadLastInboxTab()}`} replace />;
 }
 
 function LegacySettingsRedirect() {

@@ -462,7 +462,7 @@ function IssueChatFallbackThread({
         </div>
       ) : (
         <div className={cn(variant === "embedded" ? "space-y-3" : "space-y-4")}>
-          {messages.map((message) => {
+          {[...messages].reverse().map((message) => {
             const lines = fallbackTextParts(message);
             return (
               <div key={message.id} className="rounded-xl border border-border/60 bg-card/70 px-4 py-3">
@@ -3683,7 +3683,7 @@ export function IssueChatThread({
                 // Keep transcript rendering independent from assistant-ui's
                 // index-scoped message providers; live transcripts can shrink
                 // or regroup while the runtime still holds stale indices.
-                messages.map((message) => (
+                [...messages].reverse().map((message) => (
                   <IssueChatMessageRow
                     key={message.id}
                     message={message}

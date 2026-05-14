@@ -1,5 +1,5 @@
 import { startTransition, useDeferredValue, useEffect, useMemo, useState, useCallback, useRef } from "react";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { accessApi } from "../api/access";
 import { useDialogActions } from "../context/DialogContext";
 import { useCompany } from "../context/CompanyContext";
@@ -60,7 +60,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
-import { Archive, CircleDot, FastForward, Plus, ArrowUpDown, Layers, Check, ChevronRight, List, ListTree, Columns3, User, Search, CircleSlash2 } from "lucide-react";
+import { Archive, CircleDot, FastForward, Loader2, Plus, ArrowUpDown, Layers, Check, ChevronRight, List, ListTree, Columns3, User, Search, CircleSlash2 } from "lucide-react";
 import { KanbanBoard } from "./KanbanBoard";
 import { buildIssueTree, countDescendants } from "../lib/issue-tree";
 import { buildSubIssueDefaultsForViewer } from "../lib/subIssueDefaults";
@@ -595,6 +595,37 @@ export function IssuesList({
   const [issueSearch, setIssueSearch] = useState(initialSearch ?? "");
   const [renderedIssueRowLimit, setRenderedIssueRowLimit] = useState(INITIAL_ISSUE_ROW_RENDER_LIMIT);
   const [visibleIssueColumns, setVisibleIssueColumns] = useState<InboxIssueColumn[]>(() => loadIssueColumns(scopedKey));
+  // Local mark-as-read overlay so clicking the unread dot turns it off
+  // immediately, even before the server confirms / the next refetch lands.
+  const [locallyMarkedReadIssueIds, setLocallyMarkedReadIssueIds] = useState<Set<string>>(() => new Set());
+  const queryClient = useQueryClient();
+  const markIssueReadMutation = useMutation({
+    mutationFn: (issueId: string) => issuesApi.markRead(issueId),
+    onMutate: (issueId) => {
+      setLocallyMarkedReadIssueIds((prev) => {
+        const next = new Set(prev);
+        next.add(issueId);
+        return next;
+      });
+    },
+    onSettled: () => {
+      if (selectedCompanyId) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.issues.list(selectedCompanyId) });
+      }
+    },
+  });
+  // After firing force-heartbeat, lock the button for 30s so the user can't
+  // spam wakeup requests faster than agents could plausibly react. The lock
+  // is local UI state (a real client-side rate-limit on the server is a
+  // separate concern).
+  const [forceHeartbeatCooldownSec, setForceHeartbeatCooldownSec] = useState(0);
+  useEffect(() => {
+    if (forceHeartbeatCooldownSec <= 0) return;
+    const timer = window.setTimeout(() => {
+      setForceHeartbeatCooldownSec((current) => Math.max(0, current - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [forceHeartbeatCooldownSec]);
   const renderedIssueIdsRef = useRef("");
   const initialServerFillRequestedRef = useRef(false);
   const deferredIssueSearch = useDeferredValue(issueSearch);
@@ -1280,26 +1311,39 @@ export function IssuesList({
             </Button>
           ) : null}
 
-          {onForceHeartbeat ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="h-8 w-8 shrink-0"
-              onClick={() => {
-                if (forceHeartbeatAgentCount === 0 || isForcingHeartbeat) return;
-                onForceHeartbeat();
-              }}
-              title={
-                forceHeartbeatAgentCount === 0
-                  ? "No agents with active tickets to wake"
-                  : `Force heartbeat on ${forceHeartbeatAgentCount} agent${forceHeartbeatAgentCount === 1 ? "" : "s"} working on active tickets`
-              }
-              aria-label="Force heartbeat on agents with active tickets"
-            >
-              <FastForward className={cn("h-3.5 w-3.5", isForcingHeartbeat && "animate-pulse")} />
-            </Button>
-          ) : null}
+          {onForceHeartbeat ? (() => {
+            const isCoolingDown = forceHeartbeatCooldownSec > 0;
+            const isLocked = isForcingHeartbeat || isCoolingDown;
+            const noTargets = forceHeartbeatAgentCount === 0;
+            const buttonTitle = noTargets
+              ? "No agents with active tickets to wake"
+              : isCoolingDown
+                ? `Heartbeat sent — available again in ${forceHeartbeatCooldownSec}s`
+                : isForcingHeartbeat
+                  ? "Sending heartbeat…"
+                  : `Force heartbeat on ${forceHeartbeatAgentCount} agent${forceHeartbeatAgentCount === 1 ? "" : "s"} working on active tickets`;
+            return (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-8 w-8 shrink-0"
+                onClick={() => {
+                  if (noTargets || isLocked) return;
+                  onForceHeartbeat();
+                  setForceHeartbeatCooldownSec(30);
+                }}
+                title={buttonTitle}
+                aria-label="Force heartbeat on agents with active tickets"
+              >
+                {isLocked ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <FastForward className="h-3.5 w-3.5" />
+                )}
+              </Button>
+            );
+          })() : null}
 
           <IssueFiltersPopover
             state={viewState}
@@ -1574,6 +1618,16 @@ export function IssuesList({
                           color: issueProject.color,
                           logoUrl: issueProject.logoUrl,
                         } : null}
+                        unreadState={
+                          issue.isUnreadForMe && !locallyMarkedReadIssueIds.has(issue.id)
+                            ? "visible"
+                            : null
+                        }
+                        onMarkRead={
+                          issue.isUnreadForMe && !locallyMarkedReadIssueIds.has(issue.id)
+                            ? () => markIssueReadMutation.mutate(issue.id)
+                            : undefined
+                        }
                         checklistStepNumber={checklistStepNumber}
                         checklistCurrentStep={checklistMeta?.currentStepIssueId === issue.id}
                         checklistDependencyChips={checklistDependencyChips}

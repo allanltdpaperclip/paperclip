@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams } from "@/lib/router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { goalsApi } from "../api/goals";
@@ -18,7 +18,9 @@ import { PageSkeleton } from "../components/PageSkeleton";
 import { cn, projectUrl } from "../lib/utils";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, SlidersHorizontal } from "lucide-react";
+import { Link, Plus, SlidersHorizontal, X } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ProjectAvatar } from "../components/ProjectAvatar";
 import type { Goal, Project } from "@paperclipai/shared";
 
 interface GoalPropertiesToggleButtonProps {
@@ -115,6 +117,45 @@ export function GoalDetail() {
     if (p.goals.some((goalRef) => goalRef.id === goalId)) return true;
     return p.goalId === goalId;
   });
+  const linkedProjectIds = useMemo(
+    () => new Set(linkedProjects.map((project) => project.id)),
+    [linkedProjects],
+  );
+  const candidateProjects = useMemo(
+    () => (allProjects ?? []).filter((project) => !linkedProjectIds.has(project.id)),
+    [allProjects, linkedProjectIds],
+  );
+  const [projectPickerOpen, setProjectPickerOpen] = useState(false);
+
+  // Adds `goalId` to the project's goalIds list and PATCHes the project so the
+  // project_goals join row appears. The goal-side UI deliberately routes
+  // through the project's update endpoint because that's the existing source
+  // of truth for the join table.
+  const linkProjectMutation = useMutation({
+    mutationFn: async (projectToLink: Project) => {
+      if (!goalId) return;
+      const nextGoalIds = Array.from(new Set([...projectToLink.goalIds, goalId]));
+      await projectsApi.update(projectToLink.id, { goalIds: nextGoalIds });
+    },
+    onSuccess: () => {
+      if (resolvedCompanyId) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.projects.list(resolvedCompanyId) });
+      }
+    },
+  });
+
+  const unlinkProjectMutation = useMutation({
+    mutationFn: async (projectToUnlink: Project) => {
+      if (!goalId) return;
+      const nextGoalIds = projectToUnlink.goalIds.filter((id) => id !== goalId);
+      await projectsApi.update(projectToUnlink.id, { goalIds: nextGoalIds });
+    },
+    onSuccess: () => {
+      if (resolvedCompanyId) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.projects.list(resolvedCompanyId) });
+      }
+    },
+  });
 
   useEffect(() => {
     setBreadcrumbs([
@@ -204,7 +245,56 @@ export function GoalDetail() {
           )}
         </TabsContent>
 
-        <TabsContent value="projects" className="mt-4">
+        <TabsContent value="projects" className="mt-4 space-y-3">
+          <div className="flex items-center justify-start">
+            <Popover open={projectPickerOpen} onOpenChange={setProjectPickerOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={
+                    candidateProjects.length === 0 || linkProjectMutation.isPending
+                  }
+                  title={
+                    candidateProjects.length === 0
+                      ? "Every project is already linked to this goal"
+                      : "Link this goal to a project"
+                  }
+                >
+                  <Link className="h-3.5 w-3.5 mr-1.5" />
+                  Link project
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-72 p-0">
+                <div className="max-h-72 overflow-y-auto p-1">
+                  {candidateProjects.length === 0 ? (
+                    <p className="px-3 py-2 text-xs text-muted-foreground">
+                      No more projects to link.
+                    </p>
+                  ) : (
+                    candidateProjects.map((project) => (
+                      <button
+                        key={project.id}
+                        type="button"
+                        className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent/50"
+                        onClick={() => {
+                          linkProjectMutation.mutate(project);
+                          setProjectPickerOpen(false);
+                        }}
+                      >
+                        <ProjectAvatar
+                          logoUrl={project.logoUrl}
+                          color={project.color}
+                          size="sm"
+                        />
+                        <span className="truncate">{project.name}</span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
+          </div>
           {linkedProjects.length === 0 ? (
             <p className="text-sm text-muted-foreground">No linked projects.</p>
           ) : (
@@ -215,7 +305,25 @@ export function GoalDetail() {
                   title={project.name}
                   subtitle={project.description ?? undefined}
                   to={projectUrl(project)}
-                  trailing={<StatusBadge status={project.status} />}
+                  trailing={(
+                    <div className="flex items-center gap-2">
+                      <StatusBadge status={project.status} />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        title="Unlink this project from the goal"
+                        disabled={unlinkProjectMutation.isPending}
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          unlinkProjectMutation.mutate(project);
+                        }}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  )}
                 />
               ))}
             </div>
